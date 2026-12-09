@@ -80,6 +80,7 @@ A full list of breaking changes can be found in this [discussion](https://github
 - Dashboard home: tap a card's title to fold it into one line that still shows its main value (room or hot water temperature, flow temperature, COP, last fault). Folded cards are remembered per user in this browser
 - Dashboard home: buttons that change the heating system straight away (hot water mode, one-time charge, stopping a temporary override, I am away) first ask for confirmation, showing the device, the setting and the old and new value. "Don't ask again" turns this off for the user in this browser, and User Profile can turn it back on
 - Dashboard home: the Notes tile has a "Reset fault" button while a boiler or heat pump fault is active (admins only, asks for confirmation). It sends `boiler/reset hp_error` and `boiler/reset message` on heat pumps (H-warnings and locking alarms) and `boiler/reset error` on gas boilers. A fault whose cause is still there comes back. Controller faults (thermostat) have no reset [#3554](https://github.com/emsesp/EMS-ESP32/issues/3554)
+- Heat pump defrost energy `nrgdefrost` (0x04AE, offset 8-11, kWh). The counter only rises while defrosting and holds the heat taken back from the heating circuit plus the compressor electricity. The Energy Use tile shows it below the heat supplied in the Total and Heating tabs, with its share in percent; the heat supplied is already net of it [#3579](https://github.com/emsesp/EMS-ESP32/issues/3579)
 
 
 ## Fixed
