@@ -316,6 +316,7 @@ A full list of breaking changes can be found in this [discussion](https://github
 - Shower alert: if turning the hot water back on after a cold shot fails, e.g. while the boiler is off the bus, it is tried again every 10 seconds instead of leaving the hot water off
 - Starts & Run Time card: the month stayed empty when the starts and run time counters were added by an update in the middle of it. It now counts from the day they were added, and the energy history API gives that date as `c` (`starts_from` in the CSV download)
 - custom entities: writing a very large number could send a wrong value to the device instead of being rejected
+- thermostat `lastcode`: a fault of another device (e.g. A91 from the gateway 0x4B) appeared, and lost its "- now", up to 10 minutes late. The error history is now read as soon as any device reports or clears a fault
 
 ## Changed
 

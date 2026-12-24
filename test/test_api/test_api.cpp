@@ -680,6 +680,50 @@ void rx_trust_test() {
     TEST_ASSERT_TRUE(EMSbus::rx_trusted(false));
 }
 
+// a fault of another device (gateway 0x4B) must read the thermostat's error history at once, for its start and its end
+// needs the UI800 of switchprog_test
+void foreign_fault_test() {
+    const auto reads = [] {
+        uint8_t n = 0;
+        for (const auto & item : EMSESP::txservice_.queue()) {
+            const auto & t = *item.telegram_;
+            n += t.type_id == 0xC0 && t.dest == 0x11 && t.operation == Telegram::Operation::TX_READ;
+        }
+        return n;
+    };
+    const auto lastcode = [](const char * expected) {
+        for (const auto & emsdevice : EMSESP::emsdevices) {
+            if (emsdevice->is_device_id(0x11)) {
+                JsonDocument doc;
+                TEST_ASSERT_TRUE(emsdevice->get_value_info(doc.to<JsonObject>(), "lastcode", -1));
+                TEST_ASSERT_EQUAL_STRING(expected, doc["value"].as<std::string>().c_str());
+                return;
+            }
+        }
+        TEST_ASSERT_TRUE(false); // no UI800
+    };
+
+    uint8_t before = reads();
+    uart_telegram("4B 00 BF 00 4B 11 00 0E 11 41 39 31 04 D8 00 00 00 00 00 00 00 00 00 00 00 00 00 00");
+    EMSESP::rxservice_.loop();
+    TEST_ASSERT_EQUAL_UINT8(before + 3, reads());
+    uart_telegram("11 49 C0 00 4B 11 00 0E 11 41 39 31 04 D8 1A 0C 14 16 10 00 00 00 00 00");
+    EMSESP::rxservice_.loop();
+    lastcode("A91(1240) 22.12.2026 20:16 - now");
+
+    uart_telegram("4B 00 BF 00 4B 11 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00");
+    EMSESP::rxservice_.loop();
+    TEST_ASSERT_EQUAL_UINT8(before + 6, reads());
+    uart_telegram("11 49 C0 00 4B 11 00 0E 11 41 39 31 04 D8 1A 0C 14 16 10 1A 0C 14 16 29");
+    EMSESP::rxservice_.loop();
+    lastcode("A91(1240) 22.12.2026 20:16-22.12.2026 20:41");
+
+    // the thermostat's own 0xBF still reads it only once
+    uart_telegram("11 00 BF 00 11 FD 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00");
+    EMSESP::rxservice_.loop();
+    TEST_ASSERT_EQUAL_UINT8(before + 9, reads());
+}
+
 // a polled device that stays silent is reported offline, and is back online with its next telegram
 // moves the clock forward, so must run last
 void device_status_test() {
@@ -1028,8 +1072,9 @@ int main() {
     run_energy_history_tests();
     run_web_services_tests();
     RUN_TEST(ventilation_test);
-    RUN_TEST(switchprog_test); // before the security tests, which change authentication
-    run_security_tests();      // execute the permission tests, last as they change settings
+    RUN_TEST(switchprog_test);    // before the security tests, which change authentication
+    RUN_TEST(foreign_fault_test); // uses the UI800 of switchprog_test
+    run_security_tests();         // execute the permission tests, last as they change settings
     RUN_TEST(poll_trust_test);
     RUN_TEST(rx_trust_test);
     RUN_TEST(device_status_test);

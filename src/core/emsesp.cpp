@@ -1376,6 +1376,18 @@ bool EMSESP::process_telegram(const std::shared_ptr<const Telegram> & telegram) 
     // check for custom entities reding this telegram
     webCustomEntityService.get_value(telegram, telegram->type_id == publish_id_ && telegram->dest == EMSbus::ems_bus_id());
 
+    // the thermostat's error history also holds the faults of other devices, e.g. A91 from the gateway 0x4B, but its own
+    // 0xBF only comes every 10 minutes. Read the history when another device reports, so lastcode doesn't lag behind
+    if (telegram->type_id == EMSdevice::EMS_TYPE_SYSTEMERROR && telegram->dest == 0) {
+        for (const auto & emsdevice : emsdevices) {
+            if (emsdevice->device_type() == EMSdevice::DeviceType::THERMOSTAT && !emsdevice->is_device_id(telegram->src) && emsdevice->has_telegram_id(0xC0)) {
+                send_read_request(0xC0, emsdevice->device_id(), 0, 20);
+                send_read_request(0xC0, emsdevice->device_id(), 20, 20);
+                send_read_request(0xC0, emsdevice->device_id(), 40, 20);
+            }
+        }
+    }
+
     // check for common types, like the Version(0x02)
     if (telegram->type_id == EMSdevice::EMS_TYPE_VERSION) {
         process_version(telegram);
