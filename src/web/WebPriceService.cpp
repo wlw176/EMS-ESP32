@@ -782,31 +782,44 @@ bool WebPriceService::download_(const char * region, PriceDay & day) {
 
     std::string  result;
     JsonDocument hdr;
-    auto         http_code = HttpClient::request(url, "GET", "", hdr.as<JsonObjectConst>(), result, PRICE_API_ROOT_CA);
+    std::string  reason;
+    auto         http_code = HttpClient::request(url, "GET", "", hdr.as<JsonObjectConst>(), result, PRICE_API_ROOT_CA, &reason);
+
+    // the Web UI names the server, so an outage there isn't taken for a problem of the gateway
+    const char * host = PRICE_API_HOST + strlen("https://");
     if (http_code == 404) {
         // energy-charts answers 404 when the day's prices for the zone aren't published yet
         EMSESP::logger().warning("Spot Price: no prices for %s on %s yet", region, today);
+        snprintf(day.error, sizeof(day.error), "no prices for %s on %s yet (%s)", region, today, host);
         return false;
     }
     if (http_code != 200) {
-        EMSESP::logger().warning("Spot Price fetch failed (HTTP %d)", http_code);
+        if (http_code == 0) {
+            snprintf(day.error, sizeof(day.error), "no answer (%s)", host);
+        } else {
+            snprintf(day.error, sizeof(day.error), "HTTP %d%s%.40s (%s)", http_code, reason.empty() ? "" : " ", reason.c_str(), host);
+        }
+        EMSESP::logger().warning("Spot Price fetch failed: %s", day.error);
         return false;
     }
 
     JsonDocument doc(PSRAM_DOC);
     if (deserializeJson(doc, result)) {
         EMSESP::logger().warning("Spot Price fetch: JSON parse error");
+        snprintf(day.error, sizeof(day.error), "JSON parse error (%s)", host);
         return false;
     }
 
     JsonArrayConst prices = doc["price"].as<JsonArrayConst>();
     if (prices.isNull() || prices.size() == 0) {
         EMSESP::logger().warning("Spot Price fetch: empty price array");
+        snprintf(day.error, sizeof(day.error), "empty price array (%s)", host);
         return false;
     }
 
     if (!fold_hours(prices, doc["unix_seconds"].as<JsonArrayConst>(), day.hours_mwh)) {
         EMSESP::logger().warning("Spot Price fetch: hours are missing");
+        snprintf(day.error, sizeof(day.error), "hours are missing (%s)", host);
         return false;
     }
     strlcpy(day.unit, doc["unit"] | "EUR/MWh", sizeof(day.unit));
@@ -852,14 +865,16 @@ void WebPriceService::start_fetch_(uint32_t now) {
 void WebPriceService::finish_fetch_(bool ok, const PriceDay & day, uint32_t now) {
     fetching_           = false;
     next_auto_fetch_ms_ = now + (ok ? PRICE_FETCH_INTERVAL : PRICE_FETCH_INTERVAL / 4);
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        strlcpy(last_error_, day.error, sizeof(last_error_));
+        if (ok) {
+            cache_ = day;
+        }
+    }
     if (!ok) {
         last_status_ = PriceStatus::Error;
         return;
-    }
-
-    {
-        std::lock_guard<std::mutex> lock(state_mutex_);
-        cache_ = day;
     }
     last_status_ = PriceStatus::Ok;
     save_cache_();
@@ -1017,6 +1032,10 @@ void WebPriceService::loop() {
     if (settings_changed_()) {
         seen_enabled_ = settings_->enabled;
         strlcpy(seen_region_, settings_->region, sizeof(seen_region_));
+        {
+            std::lock_guard<std::mutex> lock(state_mutex_);
+            last_error_[0] = '\0'; // it was about the old settings
+        }
         if (status() == PriceStatus::Ok) {
             last_eval_hour_ = -1;                                 // evaluate the scenarios now
             if ((int32_t)(now - next_auto_fetch_ms_) >= 0) {      // survives the uptime wrap
@@ -1130,6 +1149,12 @@ void WebPriceService::handlePriceGet(AsyncWebServerRequest * request) {
     JsonObject root     = response->getRoot();
     fill_price_json_(root);
     root["fetching"] = fetch_expected_(); // the Web UI waits for this
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        if (settings_ && settings_->enabled && last_error_[0]) {
+            root["error"] = last_error_; // copied, as it can change while the response is sent
+        }
+    }
     response->setLength();
     request->send(response);
 }

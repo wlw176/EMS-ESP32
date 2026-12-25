@@ -25,7 +25,13 @@
 
 namespace emsesp {
 
-int HttpClient::request(std::string url, const std::string & method, const std::string & value, JsonObjectConst headers, std::string & result, const char * ca_cert) {
+int HttpClient::request(std::string         url,
+                        const std::string & method,
+                        const std::string & value,
+                        JsonObjectConst     headers,
+                        std::string &       result,
+                        const char *        ca_cert,
+                        std::string *       reason) {
     int        httpResult = 0;
     const bool is_post    = value.length() || Helpers::toLower(method) == "post";
     const auto lower_url  = Helpers::toLower(url.c_str());
@@ -184,6 +190,14 @@ int HttpClient::request(std::string url, const std::string & method, const std::
             index = result.find_first_of(' ');
             if (index != std::string::npos) {
                 httpResult = Helpers::atoint(result.c_str() + index + 1);
+                if (reason) {
+                    reason->clear();
+                    for (size_t i = index + 5; i < result.length() && result[i] != '\r' && result[i] != '\n'; i++) { // after " 503 "
+                        if (result[i] >= ' ' && result[i] <= '~') {
+                            *reason += result[i];
+                        }
+                    }
+                }
             }
         }
 

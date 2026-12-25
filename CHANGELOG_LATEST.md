@@ -333,6 +333,7 @@ A full list of breaking changes can be found in this [discussion](https://github
 - schedules and NVS custom entities with a name longer than 13 characters lost the state set over the API or MQTT after a restart
 - Modbus: the reply to writing a single register (function 6) has the written value, as the Modbus specification says
 - saving the Alerts page no longer sends the notifications of alerts that are already triggered again
+- Spot Price: when the prices can't be fetched, the Spot Price page and the Dashboard card now show why, with the answer of the price server (for example `HTTP 503 Service Unavailable (api.energy-charts.info)`). The page also shows when the prices are out of date, before only the card did
 
 ## Changed
 
