@@ -29,7 +29,7 @@ class HttpClient {
   public:
     // ca_cert: PEM root certificates the HTTPS server must chain up to. Without them the certificate isn't checked,
     // as user-entered URLs (webhooks, values) can point at any server, also with a self-signed certificate
-    // reason: gets the text after the code in the server's status line, like "Service Unavailable", printable ASCII only
+    // reason: gets the reason_phrase() of the response
     static int request(std::string         url,
                        const std::string & method,
                        const std::string & value,
@@ -37,6 +37,9 @@ class HttpClient {
                        std::string &       result,
                        const char *        ca_cert = nullptr,
                        std::string *       reason  = nullptr);
+
+    // the text after the code in the status line "HTTP/1.x <code> <reason>", like "Service Unavailable", printable ASCII only
+    static std::string reason_phrase(const std::string & response);
 
     // ESP_SSLClient (BearSSL) settings, shared by every TLS client in the project.
     // The RX buffer must hold one full TLS record: servers such as GitHub's CDN send up-to-16 KB

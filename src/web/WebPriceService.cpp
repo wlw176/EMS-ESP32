@@ -789,36 +789,31 @@ bool WebPriceService::download_(const char * region, PriceDay & day) {
     const char * host = PRICE_API_HOST + strlen("https://");
     if (http_code == 404) {
         // energy-charts answers 404 when the day's prices for the zone aren't published yet
-        EMSESP::logger().warning("Spot Price: no prices for %s on %s yet", region, today);
         snprintf(day.error, sizeof(day.error), "no prices for %s on %s yet (%s)", region, today, host);
         return false;
     }
     if (http_code != 200) {
         if (http_code == 0) {
-            snprintf(day.error, sizeof(day.error), "no answer (%s)", host);
+            snprintf(day.error, sizeof(day.error), "no connection or no answer (%s)", host);
         } else {
             snprintf(day.error, sizeof(day.error), "HTTP %d%s%.40s (%s)", http_code, reason.empty() ? "" : " ", reason.c_str(), host);
         }
-        EMSESP::logger().warning("Spot Price fetch failed: %s", day.error);
         return false;
     }
 
     JsonDocument doc(PSRAM_DOC);
     if (deserializeJson(doc, result)) {
-        EMSESP::logger().warning("Spot Price fetch: JSON parse error");
         snprintf(day.error, sizeof(day.error), "JSON parse error (%s)", host);
         return false;
     }
 
     JsonArrayConst prices = doc["price"].as<JsonArrayConst>();
     if (prices.isNull() || prices.size() == 0) {
-        EMSESP::logger().warning("Spot Price fetch: empty price array");
         snprintf(day.error, sizeof(day.error), "empty price array (%s)", host);
         return false;
     }
 
     if (!fold_hours(prices, doc["unix_seconds"].as<JsonArrayConst>(), day.hours_mwh)) {
-        EMSESP::logger().warning("Spot Price fetch: hours are missing");
         snprintf(day.error, sizeof(day.error), "hours are missing (%s)", host);
         return false;
     }
@@ -874,6 +869,7 @@ void WebPriceService::finish_fetch_(bool ok, const PriceDay & day, uint32_t now)
     }
     if (!ok) {
         last_status_ = PriceStatus::Error;
+        EMSESP::logger().warning("Spot Price fetch failed: %s", day.error);
         return;
     }
     last_status_ = PriceStatus::Ok;

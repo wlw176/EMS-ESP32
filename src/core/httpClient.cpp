@@ -25,6 +25,17 @@
 
 namespace emsesp {
 
+std::string HttpClient::reason_phrase(const std::string & response) {
+    std::string  reason;
+    const size_t end = std::min(response.find_first_of("\r\n"), response.length());
+    for (size_t i = response.find(' ') + 5; i < end; i++) { // after " 503 "
+        if (response[i] >= ' ' && response[i] <= '~') {
+            reason += response[i];
+        }
+    }
+    return reason;
+}
+
 int HttpClient::request(std::string         url,
                         const std::string & method,
                         const std::string & value,
@@ -191,12 +202,7 @@ int HttpClient::request(std::string         url,
             if (index != std::string::npos) {
                 httpResult = Helpers::atoint(result.c_str() + index + 1);
                 if (reason) {
-                    reason->clear();
-                    for (size_t i = index + 5; i < result.length() && result[i] != '\r' && result[i] != '\n'; i++) { // after " 503 "
-                        if (result[i] >= ' ' && result[i] <= '~') {
-                            *reason += result[i];
-                        }
-                    }
+                    *reason = reason_phrase(result);
                 }
             }
         }
